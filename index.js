@@ -1,3 +1,4 @@
+
 // GodriadMedia - PAYSTACK TEST BACKEND + FIREBASE + SAFARICOM + CLOUDINARY
 
 const express = require('express');
@@ -34,27 +35,21 @@ try {
 }
 
 // 2. PAYSTACK TEST CONFIGURATION
-// This backend deliberately accepts TEST keys only.
-// Keep your live key separate and do not put it in this variable.
 const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_TEST_SECRET_KEY || '';
 
-const paystackTestReady =
-  PAYSTACK_SECRET_KEY.startsWith('sk_test_');
+const paystackTestReady = PAYSTACK_SECRET_KEY.startsWith('sk_test_');
 
-// Fixed prices. Never accept prices supplied by the browser.
 const PAYMENT_PRODUCTS = {
   vip_monthly: {
     name: 'VIP - 1 Month',
     amount: 20000,
     currency: 'KES'
   },
-
   post_boost_week: {
     name: 'Post Boost - 7 Days',
     amount: 20000,
     currency: 'KES'
   },
-
   sponsored_ad_week: {
     name: 'Sponsored Ad - 1 Week',
     amount: 50000,
@@ -75,14 +70,8 @@ app.use((req, res, next) => {
   }
 
   res.setHeader('Vary', 'Origin');
-  res.setHeader(
-    'Access-Control-Allow-Methods',
-    'GET, POST, OPTIONS'
-  );
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'Content-Type, Authorization'
-  );
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') {
     return res.sendStatus(204);
@@ -118,7 +107,6 @@ async function requireFirebaseAuth(req, res, next) {
 
   try {
     const decodedToken = await admin.auth().verifyIdToken(match[1]);
-
     req.firebaseUser = decodedToken;
     return next();
   } catch (error) {
@@ -181,108 +169,103 @@ async function paystackRequest(url, options = {}) {
 }
 
 // 9. INITIALIZE A PAYMENT
-app.post(
-  '/payments/initialize',
-  requireFirebaseAuth,
-  async (req, res) => {
-    try {
-      if (!paystackTestReady) {
-        return res.status(503).json({
-          error: 'Paystack test key is not configured'
-        });
-      }
-
-      if (!db) {
-        return res.status(503).json({
-          error: 'Payment database unavailable'
-        });
-      }
-
-      const uid = req.firebaseUser.uid;
-      const { productId, customerEmail } = req.body || {};
-
-      const product = PAYMENT_PRODUCTS[productId];
-
-      if (!product) {
-        return res.status(400).json({
-          error: 'Invalid product'
-        });
-      }
-
-      if (!isValidEmail(customerEmail)) {
-        return res.status(400).json({
-          error: 'A valid email address is required'
-        });
-      }
-
-      const reference = `GM_${crypto.randomUUID().replace(/-/g, '')}`;
-      const orderRef = db.collection('paymentOrders').doc(reference);
-
-      await orderRef.set({
-        reference,
-        uid,
-        productId,
-        productName: product.name,
-        amount: product.amount,
-        currency: product.currency,
-        customerEmail,
-        status: 'initializing',
-        createdAt: admin.firestore.FieldValue.serverTimestamp()
-      });
-
-      try {
-        const payment = await paystackRequest(
-          'https://api.paystack.co/transaction/initialize',
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              email: customerEmail,
-              amount: product.amount,
-              currency: product.currency,
-              reference,
-              metadata: {
-                uid,
-                productId,
-                reference
-              }
-            })
-          }
-        );
-
-        await orderRef.update({
-          status: 'pending',
-          authorizationUrl: payment.authorization_url || null,
-          accessCode: payment.access_code || null,
-          updatedAt: admin.firestore.FieldValue.serverTimestamp()
-        });
-
-        console.log('[PAYSTACK] Test transaction initialized');
-
-        return res.json({
-          success: true,
-          mode: 'test',
-          reference,
-          authorization_url: payment.authorization_url,
-          access_code: payment.access_code
-        });
-      } catch (error) {
-        await orderRef.update({
-          status: 'initialization_failed',
-          updatedAt: admin.firestore.FieldValue.serverTimestamp()
-        }).catch(() => {});
-
-        throw error;
-      }
-    } catch (error) {
-      console.error('[PAYMENT INITIALIZE ERROR]', error.message);
-
-      return res.status(502).json({
-        success: false,
-        error: 'Unable to initialize payment'
+app.post('/payments/initialize', requireFirebaseAuth, async (req, res) => {
+  try {
+    if (!paystackTestReady) {
+      return res.status(503).json({
+        error: 'Paystack test key is not configured'
       });
     }
+
+    if (!db) {
+      return res.status(503).json({
+        error: 'Payment database unavailable'
+      });
+    }
+
+    const uid = req.firebaseUser.uid;
+    const { productId, customerEmail } = req.body || {};
+    const product = PAYMENT_PRODUCTS[productId];
+
+    if (!product) {
+      return res.status(400).json({
+        error: 'Invalid product'
+      });
+    }
+
+    if (!isValidEmail(customerEmail)) {
+      return res.status(400).json({
+        error: 'A valid email address is required'
+      });
+    }
+
+    const reference = `GM_${crypto.randomUUID().replace(/-/g, '')}`;
+    const orderRef = db.collection('paymentOrders').doc(reference);
+
+    await orderRef.set({
+      reference,
+      uid,
+      productId,
+      productName: product.name,
+      amount: product.amount,
+      currency: product.currency,
+      customerEmail,
+      status: 'initializing',
+      createdAt: admin.firestore.FieldValue.serverTimestamp()
+    });
+
+    try {
+      const payment = await paystackRequest(
+        'https://api.paystack.co/transaction/initialize',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            email: customerEmail,
+            amount: product.amount,
+            currency: product.currency,
+            reference,
+            metadata: {
+              uid,
+              productId,
+              reference
+            }
+          })
+        }
+      );
+
+      await orderRef.update({
+        status: 'pending',
+        authorizationUrl: payment.authorization_url || null,
+        accessCode: payment.access_code || null,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp()
+      });
+
+      console.log('[PAYSTACK] Test transaction initialized');
+
+      return res.json({
+        success: true,
+        mode: 'test',
+        reference,
+        authorization_url: payment.authorization_url,
+        access_code: payment.access_code
+      });
+    } catch (error) {
+      await orderRef.update({
+        status: 'initialization_failed',
+        updatedAt: admin.firestore.FieldValue.serverTimestamp()
+      }).catch(() => {});
+
+      throw error;
+    }
+  } catch (error) {
+    console.error('[PAYMENT INITIALIZE ERROR]', error.message);
+
+    return res.status(502).json({
+      success: false,
+      error: 'Unable to initialize payment'
+    });
   }
-);
+});
 
 // 10. VERIFY A PAYMENT
 async function verifyPayment(req, res) {
@@ -432,14 +415,11 @@ async function verifyPayment(req, res) {
 }
 
 app.post('/payments/verify', requireFirebaseAuth, verifyPayment);
-
-// Keep the old route name, but it now requires a reference and Firebase login.
 app.post('/verify', requireFirebaseAuth, verifyPayment);
 
 // 11. SAFARICOM BUNDLE CALLBACK
 // Temporary in-memory storage. Persistent storage and callback
 // authenticity verification are still required before production use.
-
 const verifiedBundles = new Map();
 
 app.post('/daraja-callback', (req, res) => {
